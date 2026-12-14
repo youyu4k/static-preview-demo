@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sample Page B</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #0b7a4b;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    text-align: center;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  #token {
+    font: 800 clamp(44px, 11vw, 150px)/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 2px;
+  }
+  #clock {
+    font: 600 clamp(20px, 4vw, 44px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    opacity: .95;
+  }
+  .note { font-size: clamp(14px, 2vw, 20px); opacity: .82; max-width: 760px; }
+  input {
+    font: 600 clamp(18px, 3vw, 32px)/1.2 -apple-system, sans-serif;
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 0;
+    width: min(760px, 100%);
+    text-align: center;
+    color: #111;
+  }
+</style>
+</head>
+<body>
+  <div id="token">CODE-000000</div>
+  <div id="clock">--:--:--</div>
+  <input id="note" value="示例页面 B 的输入内容" aria-label="note">
+  <div class="note">用于确认页面内容的示例文字。</div>
+  <script>
+    (function () {
+      var token = 'CODE-' + String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById('token').textContent = token;
+      document.title = token + ' - Sample Page B';
+      function tick() {
+        document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+      }
+      tick();
+      setInterval(tick, 1000);
+    })();
+  </script>
+</body>
+</html>
